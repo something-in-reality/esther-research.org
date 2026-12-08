@@ -3,18 +3,10 @@ name = "esther-research"
 version = "0.1.0"
 edition = "2024"
 
-# A package of its own, in no workspace.
-[workspace]
-
-# The component: `component.wasm`, built for `wasm32-wasip3`.
 [lib]
-name = "component"
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 http = "1"
-# WASI 0.3's bindings: the `wasi:http/handler` this component exports, and its requests and
-# responses as `http`'s types.
-wasip3 = { version = "0.10", features = ["http-compat"] }
-# The bindings of `wit/world.wit`.
-wit-bindgen = { version = "0.63", default-features = false, features = ["macros", "realloc", "std"] }
+wasip3 = { version = "0.11", features = ["http-compat"] }
+wit-bindgen = { version = "0.64", default-features = false, features = ["async", "async-spawn", "macros", "realloc", "std"] }

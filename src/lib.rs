@@ -1,45 +1,33 @@
-//! esther-research: `src/index.html`, answered at `/`.
+//! `esther-research`: `src/index.html`, answered at `/`.
 //!
 //! | Request | Answer |
 //! |---|---|
 //! | `GET /`, `HEAD /` | `200`, the page as `text/html; charset=utf-8` |
 //! | Another method at `/` | `405`, with `Allow: GET, HEAD` |
 //! | Any other path | `404` |
-//!
-//! [`answer`] is a plain function, which `cargo test` tests on this machine's own target; the
-//! export moves values between it and the host.
 
+use bindings::exports::wasi::http::handler::Guest;
 use http::header::{ALLOW, CONTENT_TYPE};
-use http::{Method, Response, StatusCode};
-use wasip3::http::types::{ErrorCode, Request};
+use http::{Method, StatusCode};
+use wasip3::http::types::{ErrorCode, Request, Response};
 use wasip3::http_compat::{http_from_wasi_request, http_into_wasi_response};
-
-/// The bindings of `wit/world.wit`.
-mod bindings {
-    wit_bindgen::generate!({ path: "wit", world: "app", generate_all });
-}
-
-wasip3::http::service::export!(App);
 
 /// The page.
 const PAGE: &str = include_str!("index.html");
 
+/// The component: it exports `wasi:http/handler`.
 struct App;
 
-impl wasip3::exports::http::handler::Guest for App {
-    async fn handle(request: Request) -> Result<wasip3::http::types::Response, ErrorCode> {
+impl Guest for App {
+    async fn handle(request: Request) -> Result<Response, ErrorCode> {
         let request = http_from_wasi_request(request)?;
-        // The imports of `wit/world.wit`, each imported once called:
-        // let views = bindings::wasi::keyvalue::store::open("").and_then(|b| b.get("views"));
-        // let photos = bindings::wasi::blobstore::blobstore::get_container("photos");
-        // let greeting = bindings::wasi::config::store::get("greeting");
         http_into_wasi_response(answer(request.method(), request.uri().path()))
     }
 }
 
 /// Returns the answer to `method` at `path`: the page at `/`, read by `GET` or `HEAD`.
-fn answer(method: &Method, path: &str) -> Response<String> {
-    let response = Response::builder();
+fn answer(method: &Method, path: &str) -> http::Response<String> {
+    let response = http::Response::builder();
     let response = match (method, path) {
         (&Method::GET | &Method::HEAD, "/") => response
             .header(CONTENT_TYPE, "text/html; charset=utf-8")
@@ -53,13 +41,28 @@ fn answer(method: &Method, path: &str) -> Response<String> {
     response.expect("a response of constant parts")
 }
 
+/// wit-bindgen's bindings of the world in `world.wit`, and the export of [`App`].
+mod bindings {
+    use super::App;
+
+    wit_bindgen::generate!({
+        path: ".",
+        world: "app:esther-research/esther-research",
+        with: {
+            "wasi:clocks/types@0.3.2": ::wasip3::clocks::types,
+            "wasi:http/types@0.3.2": ::wasip3::http::types,
+        },
+    });
+
+    export!(App with_types_in self);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    // The page is answered at `/` alone, as HTML, to `GET` and `HEAD`.
     #[test]
-    fn answers_the_page_at_the_root_alone() {
+    fn the_page_is_answered_at_the_root_alone_as_html_to_get_and_head() {
         let page = answer(&Method::GET, "/");
         assert_eq!(page.status(), StatusCode::OK);
         assert_eq!(page.headers()[CONTENT_TYPE], "text/html; charset=utf-8");

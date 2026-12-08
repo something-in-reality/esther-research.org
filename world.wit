@@ -1,0 +1,6 @@
+package app:esther-research;
+
+/// Answers `src/index.html` at `/`.
+world esther-research {
+    export wasi:http/handler@0.3.2;
+}

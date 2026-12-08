@@ -1,61 +1,80 @@
 {
-  description = "esther-research: a WebAssembly component of WASI worlds";
+  description = "esther-research: a locket app";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    flake-parts.url = "github:hercules-ci/flake-parts";
-    crane.url = "github:ipetkov/crane";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    crane.url = "github:ipetkov/crane";
   };
 
   outputs =
-    inputs@{ flake-parts, ... }:
-    flake-parts.lib.mkFlake { inherit inputs; } {
+    {
+      nixpkgs,
+      rust-overlay,
+      crane,
+      ...
+    }:
+    let
+      inherit (nixpkgs) lib;
       systems = [
         "aarch64-linux"
         "x86_64-linux"
         "aarch64-darwin"
       ];
-      perSystem =
-        {
-          lib,
-          pkgs,
-          ...
-        }:
+    in
+    {
+      # The app's world, the WIT it resolves against, and what it requires.
+      components.esther-research = lib.fileset.toSource {
+        root = ./.;
+        fileset = lib.fileset.unions [
+          ./world.wit
+          ./deps
+          ./component.toml
+        ];
+      };
+
+      # `component.wasm`: the crate built for wasm32-wasip3 in release.
+      packages = lib.genAttrs systems (
+        system:
         let
-          toolchain =
-            pkgs: (inputs.rust-overlay.lib.mkRustBin { } pkgs).fromRustupToolchainFile ./rust-toolchain.toml;
-          craneLib = (inputs.crane.mkLib pkgs).overrideToolchain toolchain;
+          pkgs = nixpkgs.legacyPackages.${system};
+          toolchain = (rust-overlay.lib.mkRustBin { } pkgs).stable.latest.minimal.override {
+            targets = [ "wasm32-wasip3" ];
+          };
+          craneLib = (crane.mkLib pkgs).overrideToolchain toolchain;
           args = {
+            pname = "esther-research";
+            version = "0.1.0";
             src = lib.fileset.toSource {
               root = ./.;
               fileset = lib.fileset.unions [
                 (craneLib.fileset.commonCargoSources ./.)
-                ./src
-                ./wit
+                ./src/index.html
+                ./world.wit
+                ./deps
               ];
             };
             strictDeps = true;
-            CARGO_BUILD_TARGET = "wasm32-wasip3";
+            cargoExtraArgs = "--locked --target wasm32-wasip3";
+            doCheck = false;
           };
         in
         {
-          # The component, `$out/component.wasm`, once the logic's tests pass on this system's own
-          # target.
-          packages.default = craneLib.buildPackage (
+          esther-research = craneLib.mkCargoDerivation (
             args
             // {
               cargoArtifacts = craneLib.buildDepsOnly args;
-              checkPhaseCargoCommand = "cargoWithProfile test --locked --target ${pkgs.stdenv.hostPlatform.rust.rustcTarget}";
+              buildPhaseCargoCommand = "cargoWithProfile build --locked --target wasm32-wasip3";
+              doInstallCargoArtifacts = false;
               installPhaseCommand = ''
-                install -D target/wasm32-wasip3/release/component.wasm $out/component.wasm
+                install -D -m 0444 target/wasm32-wasip3/release/esther_research.wasm $out/component.wasm
               '';
             }
           );
-          devShells.default = craneLib.devShell { };
-        };
+        }
+      );
     };
 }

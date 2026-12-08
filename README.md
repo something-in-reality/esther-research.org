@@ -1,35 +1,12 @@
 # esther-research
 
-A component of standard WASI worlds, built for `wasm32-wasip3`, which exports `wasi:http/handler`
-and answers `src/index.html` at `/`. It depends on nothing of locket: any host that implements its
-imports runs it.
+A locket app: a WebAssembly component that exports `wasi:http/handler@0.3.2` and answers
+`src/index.html` at `/`.
 
-- `nix build` writes `result/component.wasm`, once `cargo test` passes on this machine's target.
-- `src/lib.rs` is the component; `wit/world.wit` its imports beside WASI 0.3, vendored in
-  `wit/deps/`.
-- A locket's host runs it from a part whose input is this flake:
-
-```nix
-{
-  inputs.esther-research = "github:something-in-reality/esther-research.org";
-  nixos = { inputs, pkgs, ... }: {
-    locket.runner.apps.esther-research = {
-      component = "${inputs.esther-research.packages.${pkgs.stdenv.hostPlatform.system}.default}/component.wasm";
-      ingress = [ "esther-research.org" "www.esther-research.org" ];
-    };
-  };
-}
-```
-
-| A component that | Uses | Which the runner backs with |
-|---|---|---|
-| Serves HTTP | exports `wasi:http/handler` | Each name of its `ingress`, a new instance per request |
-| Keeps state | imports `wasi:keyvalue/{store, atomics, batch}@0.2.0-draft` | The log: bucket `b` of app `a` is the table of topic `a/b`, `""` of `a/default`; bucket `p/b` is topic `p/b`, read-only, where its `read` holds `p` |
-| Reacts to state | exports `wasi:keyvalue/watcher@0.2.0-draft` | Each entry of the buckets it `watch`es, in order, one at a time |
-| Keeps files | imports `wasi:blobstore@0.2.0-draft` | Container `c` of app `a` is the table of topic `a/blobs/c`, each object's content in the blob store |
-| Reads settings and secrets | imports `wasi:config/store@0.2.0-rc.1` | Its `config`, and its `secrets` |
-| Logs | `wasi:cli`'s stdout and stderr | Lines to the journal with the field `app` |
-| Calls out | imports `wasi:http/client`, `wasi:sockets` | Linked only where its `outgoing` holds `http`, `sockets` |
-
-A host's build refuses a component that imports anything else, imports what its `outgoing` does
-not grant, or lacks the export its `ingress` or `watch` needs.
+| Path | Is |
+|---|---|
+| `world.wit` | The component's world |
+| `deps/` | The WIT of WASI's packages the world resolves against |
+| `component.toml` | What the component requires: its memory |
+| `src/lib.rs` | The component |
+| `flake.nix` | `components.esther-research`, the directory of its world, `deps/` and `component.toml`; `packages.<platform>.esther-research`, whose output holds its `component.wasm` |
