@@ -26,16 +26,6 @@
       ];
     in
     {
-      # The app's world, the WIT it resolves against, and what it requires.
-      components.esther-research = lib.fileset.toSource {
-        root = ./.;
-        fileset = lib.fileset.unions [
-          ./world.wit
-          ./deps
-          ./component.toml
-        ];
-      };
-
       # `component.wasm`: the crate built for wasm32-wasip3 in release.
       packages = lib.genAttrs systems (
         system:
@@ -63,7 +53,7 @@
           };
         in
         {
-          esther-research = craneLib.mkCargoDerivation (
+          default = craneLib.mkCargoDerivation (
             args
             // {
               cargoArtifacts = craneLib.buildDepsOnly args;
